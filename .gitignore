@@ -1,0 +1,10 @@
+/runtime/
+/data/
+/runs/
+/tools/
+/env/
+/env_geo/
+/engine/camera_path/
+__pycache__/
+*.egg-info/
+build/

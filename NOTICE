@@ -1,0 +1,39 @@
+3DStation incorporates Skyfall-GS at 73194842a404910c5bbff006359eedfc56a98d60.
+https://github.com/jayin92/Skyfall-GS
+See engine/LICENSE (Apache-2.0) and engine/LICENSE_inria.md.
+3DStation modified training and random seed handling, added Gaussian memory
+offload and prompt caching, and adapted the launch and evaluation tools.
+FlowEdit at e0f2e0ade726e9acb6e6be7d039f629dce5cb529 includes changes
+to inference and prompt handling. https://github.com/jayin92/FlowEdit
+See engine/submodules/FlowEdit/LICENSE (MIT).
+Depth rasterizer at edfff19f84a72c79427fd1609eb5113f4fd2c622.
+https://github.com/jayin92/diff-gaussian-rasterization
+See engine/submodules/diff-gaussian-rasterization-depth/LICENSE.md.
+Keep all component notices and observe each component's terms.
+
+This codebase is built upon the following open-source projects:
+-   [Mip-Splatting](https://github.com/autonomousvision/mip-splatting)
+-   [WildGuassians](https://github.com/jkulhanek/wild-gaussians)
+-   [FlowEdit](https://github.com/fallenshock/FlowEdit)
+-   [MoGe](https://github.com/microsoft/MoGe)
+-   [SatelliteSfM](https://github.com/Kai-46/SatelliteSfM)
+
+We thank the authors for their contributions.
+
+This research was funded by the National Science and Technology Council, Taiwan, under Grants NSTC 112-2222-E-A49-004-MY2 and 113-2628-EA49-023-. The authors are grateful to Google, NVIDIA, and MediaTek Inc. for their generous donations. Yu-Lun Liu acknowledges the Yushan Young Fellow Program by the MOE in Taiwan.
+
+## Citation
+
+If you find this work useful, please consider citing:
+
+```bibtex
+@inproceedings{lee2026skyfall,
+  title = {{Skyfall-GS}: Synthesizing Immersive {3D} Urban Scenes from Satellite Imagery},
+  author = {Lee, Jie-Ying and Liu, Yi-Ruei and Tsai, Shr-Ruei and Chang, Wei-Cheng and Wu, Chung-Ho and Chan, Jiewen and Zhao, Zhenjun and Lin, Chieh Hubert and Liu, Yu-Lun},
+  booktitle = {European Conference on Computer Vision (ECCV)},
+  pages = {431--454},
+  year = {2026},
+  publisher = {Springer},
+  doi = {10.1007/978-3-032-37627-5_24}
+}
+```

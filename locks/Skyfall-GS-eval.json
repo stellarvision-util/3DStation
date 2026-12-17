@@ -1,0 +1,14 @@
+[
+["data_eval_JAX/JAX_004/GT/JAX_004_lower_merged.mp4",17375444,"8aff43211590c8bb1bb5841244f6046d7cabdf7928ee8cbf19e857d84a0ba12c"],
+["data_eval_JAX/JAX_004/ours_stage1/r328_e17_fov20.mp4",4815387,"31ad549709b1e3f307ba6fc1c57c915cf5fc445407ddad24b7896f653f1dfb5f"],
+["data_eval_JAX/JAX_004/ours_stage2/r328_e17_fov20.mp4",1980494,"905dd778478d400f756dfc6bf2fe091aaa85c0de93e647865ef27ad0079e9677"],
+["data_eval_JAX/JAX_068/GT/JAX_068_lower_merged.mp4",15597218,"b20c1013ca1b4c69e761fcc5ecaa73d2799de619bde7aa275947fd7d251383a0"],
+["data_eval_JAX/JAX_068/ours_stage1/r328_e17_fov20.mp4",4922096,"6e7907dbe96628b77337395228c6a83f1a307dae7e5634efa2c28745974aa820"],
+["data_eval_JAX/JAX_068/ours_stage2/r328_e17_fov20.mp4",2452612,"81757ae95c6e951d75491d3c4553221ae8c01c2083b9b3ccfcaa71d4e6c70863"],
+["data_eval_JAX/JAX_214/GT/JAX_214_lower_merged.mp4",10066109,"f26c811c04137d1214b0198d9fdc0a71bc2082c034b9a3026343bba366edc8b5"],
+["data_eval_JAX/JAX_214/ours_stage1/r328_e17_fov20.mp4",4879088,"0df673009e053808b1ca71c75ddcd1b46c4dff13a9dc71743b27b2f7a1f1c9cf"],
+["data_eval_JAX/JAX_214/ours_stage2/r328_e17_fov20.mp4",2464336,"71cf5ad860de6d12648c6511dae2d38751855358bbc40cae9acb89040a1bdb6f"],
+["data_eval_JAX/JAX_260/GT/JAX_260_lower_merged.mp4",12443694,"de89720811c70d2fee3bcae13cd97261ae90fddc4e852b9687c210b7d06b41e1"],
+["data_eval_JAX/JAX_260/ours_stage1/r328_e17_fov20.mp4",5397776,"fb146a2f89353d0c4d8e12b794b960e2e8e44203ecd4c039a69f9a3088c7b38f"],
+["data_eval_JAX/JAX_260/ours_stage2/r328_e17_fov20.mp4",2348761,"b1f26437fef3bdb430de383ceaf0dac1b86e611040334e93f429101d34595bc7"]
+]

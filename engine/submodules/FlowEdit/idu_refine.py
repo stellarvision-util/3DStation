@@ -1,0 +1,171 @@
+import sys
+sys.path.append("submodules/FlowEdit")
+
+import torch
+from diffusers import StableDiffusion3Pipeline
+from diffusers import FluxPipeline
+from PIL import Image
+import argparse
+import random 
+import numpy as np
+import yaml
+import os
+from FlowEdit_utils import FlowEditSD3, FlowEditFLUX
+from tqdm import tqdm
+
+from typing import List
+from PIL.Image import Image as PILImage
+from contextlib import contextmanager
+
+
+default_src_prompt = "Satellite image of an urban area with modern and older buildings, roads, green spaces, and a unique white angular structure. Some areas appear distorted, with blurring and warping artifacts near edges and trees."
+default_tar_prompt = "Clear satellite image of an urban area with sharp buildings, smooth edges, and no distortions. Roads, green spaces, and the white angular structure are crisp, with natural lighting and well-defined textures."
+negative_prompt = ""
+
+def numpy_to_pil(numpy_img):
+    # Ensure the array is uint8
+    if numpy_img.dtype != np.uint8:
+        numpy_img = (numpy_img * 255 + 0.5).clip(0, 255).astype(np.uint8)
+    
+    # Handle different number of channels
+    if len(numpy_img.shape) == 2:
+        # Grayscale
+        return Image.fromarray(numpy_img, mode='L')
+    elif len(numpy_img.shape) == 3:
+        if numpy_img.shape[2] == 3:
+            # RGB
+            return Image.fromarray(numpy_img, mode='RGB')
+        elif numpy_img.shape[2] == 4:
+            # RGBA
+            return Image.fromarray(numpy_img, mode='RGBA')
+    
+    raise ValueError("Unsupported array shape")
+
+class FlowEditRefineIDU:
+    def __init__(self, save_path, device="cuda:0", model_type="FLUX"):
+        self.trace = None
+        self.n_max_history = []
+        self.device = device
+        self.save_path = save_path
+        self.model_type = model_type
+        if model_type == 'FLUX':
+            # pipe = FluxPipeline.from_pretrained("black-forest-labs/FLUX.1-schnell", torch_dtype=torch.float16) 
+            mode = os.getenv("STATION_FLUX_MODE", "full")
+            if mode == "full":
+                pipe = FluxPipeline.from_pretrained("black-forest-labs/FLUX.1-dev", torch_dtype=torch.float16)
+            else:
+                from utils.prompt_cache import snapshot, load_cache
+                omit = {}
+                if mode == "embcache":
+                    self.prompt_cache = load_cache((default_src_prompt, default_tar_prompt), device)
+                    omit = dict(text_encoder=None, text_encoder_2=None, tokenizer=None, tokenizer_2=None)
+                pipe = FluxPipeline.from_pretrained(snapshot(), torch_dtype=torch.float16,
+                                                    local_files_only=True, **omit)
+        elif model_type == 'SD3':
+            pipe = StableDiffusion3Pipeline.from_pretrained("stabilityai/stable-diffusion-3-medium-diffusers", torch_dtype=torch.float16)
+        else:
+            raise NotImplementedError(f"Model type {model_type} not implemented")
+        self.scheduler = pipe.scheduler
+        self.flux_mode = os.getenv("STATION_FLUX_MODE", "full") if model_type == "FLUX" else "full"
+        if self.flux_mode == "full":
+            self.pipe = pipe.to(self.device)
+        elif self.flux_mode == "offload":
+            self.pipe = pipe
+            pipe.enable_model_cpu_offload(device=self.device)
+        elif self.flux_mode == "embcache":
+            self.pipe = pipe
+            device = torch.device(self.device)
+            pipe.transformer.to(device)
+            pipe.vae.to(device)
+        else:
+            raise ValueError(f"Unknown STATION_FLUX_MODE: {self.flux_mode}")
+        os.makedirs(save_path, exist_ok=True)
+        print(f"Initialized FlowEdit with {model_type} model.")
+
+    def __del__(self):
+        if getattr(self, "pipe", None) is not None:
+            try:
+                self.pipe.to("cpu")  # Move to CPU before deleting
+                del self.pipe
+            except Exception as e:
+                print(f"Error during model cleanup: {e}")
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+    @contextmanager
+    def model_loading_context(self):
+        """Context manager for efficient model loading."""
+        with torch.inference_mode():  # Use inference mode
+            yield
+    
+    def run_single_image(self, img, src_prompt, tar_prompt, T_steps, n_avg, src_guidance_scale, tar_guidance_scale, n_min, n_max):
+        img = numpy_to_pil(img)
+        img = img.crop((0, 0, img.width - img.width % 16, img.height - img.height % 16))
+        image_src = self.pipe.image_processor.preprocess(img)
+        image_src = image_src.to(self.device).half()
+        with torch.autocast("cuda"), torch.inference_mode():
+            x0_src_denorm = self.pipe.vae.encode(image_src).latent_dist.mode()
+        x0_src = (x0_src_denorm - self.pipe.vae.config.shift_factor) * self.pipe.vae.config.scaling_factor
+        # send to cuda
+        x0_src = x0_src.to(self.device)
+
+        flow_edit_func = FlowEditSD3 if self.model_type == 'SD3' else FlowEditFLUX
+        if flow_edit_func is None: # Redundant, but good for clarity/future-proofing
+            raise NotImplementedError(f"Sampler type {self.model_type} not implemented")
+
+        kwargs = {}
+        if self.flux_mode == "embcache":
+            if (src_prompt, tar_prompt) != (default_src_prompt, default_tar_prompt):
+                raise ValueError("embcache requires the two default IDU prompts")
+            kwargs["prompt_cache"] = self.prompt_cache
+        elif self.flux_mode == "offload":
+            # IDU encodes before the text encoders, outside FluxPipeline.__call__.
+            self.pipe.vae.to("cpu")
+
+        if self.trace is not None:
+            kwargs["trace"] = self.trace
+        # Perform FlowEdit
+        x0_tar = flow_edit_func(self.pipe, self.scheduler, x0_src, src_prompt, tar_prompt,
+                                "", T_steps, n_avg, src_guidance_scale, tar_guidance_scale,
+                                n_min, n_max, **kwargs)
+        if self.flux_mode == "offload":
+            # The next image starts with VAE.encode again.
+            self.pipe.transformer.to("cpu")
+
+        if self.trace is not None:
+            self.trace("final", x0_tar)
+        # Decode the edited latent representation back to an image
+        x0_tar_denorm = (x0_tar / self.pipe.vae.config.scaling_factor) + self.pipe.vae.config.shift_factor
+        with torch.autocast("cuda"), torch.inference_mode():
+            image_tar = self.pipe.vae.decode(x0_tar_denorm, return_dict=False)[0]
+        if self.trace is not None:
+            self.trace("decoded", image_tar)
+        image_tar = self.pipe.image_processor.postprocess(image_tar)
+
+        return image_tar[0]
+
+    
+    @torch.no_grad()
+    def run(self, imgs: List[PILImage], src_prompt=default_src_prompt, tar_prompt=default_tar_prompt, T_steps=28, n_avg=1, src_guidance_scale=1.5, tar_guidance_scale=5.5, n_min=0, n_max=15, n_max_end=None):
+        assert src_prompt is not None, "Should provide source prompt"
+        assert tar_prompt is not None, "Should provide target prompt"
+
+        # If n_max_end is provided, we sample n_max per image from U(n_min, n_max_end)
+        use_sampling = n_max_end is not None and n_max_end != -1
+
+        refine_imgs = []
+        desc = f"Refining images using FlowEdit with (min, max, avg) = ({n_min}, {n_max}, {n_avg})"
+        if use_sampling:
+            desc = f"Refining images using FlowEdit with (min, max_range, avg) = ({n_min}, {n_min}-{n_max_end}, {n_avg})"
+
+        for idx, img in enumerate(tqdm(imgs, desc=desc)):
+            # Sample n_max per image if n_max_end is provided
+            current_n_max = random.randint(n_min, n_max_end) if use_sampling else n_max
+            if os.getenv("STATION_STOP_AFTER_IDU") == "1" or self.trace is not None:
+                self.n_max_history.append(current_n_max)
+            print(f"Processing image {idx+1}/{len(imgs)} with n_max = {current_n_max}")
+            refine_img = self.run_single_image(img, src_prompt, tar_prompt, T_steps, n_avg, src_guidance_scale, tar_guidance_scale, n_min, current_n_max)
+            refine_img.save(os.path.join(self.save_path, '{0:05d}'.format(idx) + ".png"))
+            refine_imgs.append(refine_img)
+
+        return refine_imgs
